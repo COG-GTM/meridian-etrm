@@ -11,6 +11,7 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -80,9 +81,10 @@ public class RestServer {
             List<PositionKeeper.Position> positions =
                     AppContext.getPositionKeeper().positions(
                             scoped ? book : null);
+            Map<Integer, Instrument> instruments = instrumentsById(positions);
             for (PositionKeeper.Position position : positions) {
-                Instrument instrument = AppContext.getRefDataDAO()
-                        .findInstrument(position.instrumentId);
+                Instrument instrument =
+                        instruments.get(position.instrumentId);
                 Map<String, Object> values =
                         new LinkedHashMap<String, Object>();
                 values.put("book", position.book);
@@ -99,6 +101,21 @@ public class RestServer {
             }
             return scoped ? JsonUtil.array(rows)
                     : "{\"positions\":" + JsonUtil.array(rows) + "}";
+        }
+
+        // One instrument read per request instead of one per position row.
+        private Map<Integer, Instrument> instrumentsById(
+                List<PositionKeeper.Position> positions) {
+            Map<Integer, Instrument> values =
+                    new HashMap<Integer, Instrument>();
+            if (positions.isEmpty()) {
+                return values;
+            }
+            for (Instrument instrument
+                    : AppContext.getRefDataDAO().listInstruments()) {
+                values.put(instrument.getId(), instrument);
+            }
+            return values;
         }
 
         private String trades(String query) {
